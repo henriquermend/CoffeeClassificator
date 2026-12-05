@@ -272,7 +272,10 @@ class CoffeeInferenceService:
         if output.ndim != 2:
             return [], "unknown"
 
-        if output.shape[0] < output.shape[1] and output.shape[0] in (4 + num_classes, 5 + num_classes):
+        if output.shape[0] in (4 + num_classes, 5 + num_classes) and output.shape[1] not in (
+            4 + num_classes,
+            5 + num_classes,
+        ):
             output = output.T
 
         cols = output.shape[1]
