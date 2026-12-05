@@ -1,0 +1,34 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer utilities {
+  .lcd-scanlines {
+    background-image: linear-gradient(
+      rgba(15, 56, 15, 0.08) 50%,
+      rgba(0, 0, 0, 0.12) 50%
+    );
+    background-size: 100% 4px;
+  }
+
+  .lcd-pixel-grid {
+    background-image:
+      linear-gradient(to right, rgba(15, 56, 15, 0.06) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(15, 56, 15, 0.06) 1px, transparent 1px);
+    background-size: 3px 3px;
+  }
+
+  .retro-scrollbar::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  .retro-scrollbar::-webkit-scrollbar-track {
+    background: #8bac0f;
+    border-left: 2px solid #0f380f;
+  }
+
+  .retro-scrollbar::-webkit-scrollbar-thumb {
+    background: #306230;
+    border: 1px solid #0f380f;
+  }
+}
