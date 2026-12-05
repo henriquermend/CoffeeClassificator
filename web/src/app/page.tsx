@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { Activity, BookOpen, Camera } from "lucide-react";
+import { Activity, BookOpen } from "lucide-react";
 import { PokedexShell } from "@/components/dex/PokedexShell";
+import { ScannerView } from "@/components/features/ScannerView";
 import { DexLedStatus, DexTab } from "@/types/coffeedex";
 
 const LED_CYCLE: DexLedStatus[] = ["idle", "scanning", "ready", "error"];
@@ -28,30 +29,7 @@ export default function HomePage() {
         onCycleStatus={cycleLedStatus}
       >
         {activeTab === "scanner" && (
-          <div className="space-y-4">
-            <div className="border-2 border-dashed border-lcd-dark rounded p-6 text-center space-y-3 bg-lcd-surface/40">
-              <Camera className="w-10 h-10 mx-auto text-lcd-dark" />
-              <h2 className="font-pixel text-[11px]">SCANNER DE LOTE YOLO</h2>
-              <p className="text-xs leading-relaxed">
-                Área preparada para upload de foto ou câmera do navegador com
-                detecção de bounding boxes em tempo real.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-              {["VERDE", "CEREJA", "PASSA", "SECO"].map((stage) => (
-                <div
-                  key={stage}
-                  className="border-2 border-lcd-dark bg-lcd-surface/50 p-2 rounded"
-                >
-                  <div className="font-pixel text-[8px]">{stage}</div>
-                  <div className="font-retro text-2xl leading-none mt-1">
-                    00%
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <ScannerView onStatusChange={setStatus} />
         )}
 
         {activeTab === "catalog" && (
