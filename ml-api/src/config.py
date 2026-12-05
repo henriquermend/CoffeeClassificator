@@ -18,6 +18,8 @@ class Settings(BaseSettings):
         "http://localhost:3000",
         "http://127.0.0.1:3000",
     ]
+    mlflow_enabled: bool = False
+    mlflow_experiment: str = "coffeedex-inference"
 
     model_config = SettingsConfigDict(
         env_file=".env",
