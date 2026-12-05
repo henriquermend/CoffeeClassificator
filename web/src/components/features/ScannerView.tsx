@@ -1,23 +1,80 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Camera, CameraOff, RotateCcw, Upload } from "lucide-react";
-import { DexLedStatus } from "@/types/coffeedex";
+import { Camera, CameraOff, RotateCcw, ScanSearch, Upload } from "lucide-react";
+import { scanCoffeeBatch } from "@/services/api";
+import { DetectionBox, DexLedStatus, ScanResponse } from "@/types/coffeedex";
 
 interface ScannerViewProps {
   onStatusChange: (status: DexLedStatus) => void;
+}
+
+const STAGE_COLORS: Record<string, string> = {
+  Verde: "#4ADE80",
+  Cereja: "#EF4444",
+  Passa: "#A855F7",
+  Seco: "#F59E0B",
+};
+
+const STAGES_ORDER = ["Verde", "Cereja", "Passa", "Seco"] as const;
+
+function drawBoxesOnCanvas(
+  canvas: HTMLCanvasElement,
+  imageSrc: string,
+  detections: DetectionBox[]
+) {
+  const img = new Image();
+  img.onload = () => {
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    const lineWidth = Math.max(2, Math.round(canvas.width / 220));
+    const fontSize = Math.max(12, Math.round(canvas.width / 38));
+    ctx.font = `bold ${fontSize}px monospace`;
+
+    for (const box of detections) {
+      const x = box.x1 * canvas.width;
+      const y = box.y1 * canvas.height;
+      const w = (box.x2 - box.x1) * canvas.width;
+      const h = (box.y2 - box.y1) * canvas.height;
+      const color = STAGE_COLORS[box.label] ?? "#FACC15";
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lineWidth;
+      ctx.strokeRect(x, y, w, h);
+
+      const text = `${box.label} ${Math.round(box.confidence * 100)}%`;
+      const textWidth = ctx.measureText(text).width;
+      const tagHeight = fontSize + 6;
+      const tagY = Math.max(0, y - tagHeight);
+
+      ctx.fillStyle = "rgba(15, 56, 15, 0.88)";
+      ctx.fillRect(x, tagY, textWidth + 10, tagHeight);
+
+      ctx.fillStyle = color;
+      ctx.fillText(text, x + 5, tagY + fontSize);
+    }
+  };
+  img.src = imageSrc;
 }
 
 export function ScannerView({ onStatusChange }: ScannerViewProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const [cameraActive, setCameraActive] = useState(false);
-  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [isScanning, setIsScanning] = useState(false);
+  const [scanResult, setScanResult] = useState<ScanResponse | null>(null);
 
   const stopCamera = () => {
     if (streamRef.current) {
@@ -49,23 +106,36 @@ export function ScannerView({ onStatusChange }: ScannerViewProps) {
     }
   }, [cameraActive]);
 
+  useEffect(() => {
+    if (scanResult && previewUrl && overlayCanvasRef.current) {
+      drawBoxesOnCanvas(
+        overlayCanvasRef.current,
+        previewUrl,
+        scanResult.detections
+      );
+    }
+  }, [scanResult, previewUrl]);
+
   const setImageFromFile = (file: File) => {
     if (!file.type.startsWith("image/")) {
-      setCameraError("Arquivo inválido. Selecione uma imagem (JPG, PNG ou WebP).");
+      setErrorMessage(
+        "Arquivo inválido. Selecione uma imagem (JPG, PNG ou WebP)."
+      );
       onStatusChange("error");
       return;
     }
     stopCamera();
-    setCameraError(null);
+    setErrorMessage(null);
+    setScanResult(null);
     setSelectedFile(file);
     setPreviewUrl(URL.createObjectURL(file));
     onStatusChange("ready");
   };
 
   const startCamera = async () => {
-    setCameraError(null);
+    setErrorMessage(null);
     if (!navigator.mediaDevices?.getUserMedia) {
-      setCameraError("Navegador sem suporte a câmera (getUserMedia).");
+      setErrorMessage("Navegador sem suporte a câmera (getUserMedia).");
       onStatusChange("error");
       return;
     }
@@ -78,10 +148,11 @@ export function ScannerView({ onStatusChange }: ScannerViewProps) {
       streamRef.current = stream;
       setSelectedFile(null);
       setPreviewUrl(null);
+      setScanResult(null);
       setCameraActive(true);
       onStatusChange("idle");
     } catch {
-      setCameraError("Permissão de câmera negada ou dispositivo não encontrado.");
+      setErrorMessage("Permissão de câmera negada ou dispositivo não encontrado.");
       onStatusChange("error");
     }
   };
@@ -127,16 +198,36 @@ export function ScannerView({ onStatusChange }: ScannerViewProps) {
     }
   };
 
+  const handleScan = async () => {
+    if (!selectedFile || isScanning) return;
+    setErrorMessage(null);
+    setIsScanning(true);
+    onStatusChange("scanning");
+
+    try {
+      const result = await scanCoffeeBatch(selectedFile);
+      setScanResult(result);
+      onStatusChange("ready");
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Erro inesperado ao analisar lote.";
+      setErrorMessage(msg);
+      onStatusChange("error");
+    } finally {
+      setIsScanning(false);
+    }
+  };
+
   const resetPreview = () => {
     setSelectedFile(null);
     setPreviewUrl(null);
-    setCameraError(null);
+    setScanResult(null);
+    setErrorMessage(null);
     onStatusChange("idle");
   };
 
   return (
     <div className="space-y-3">
-      {/* Input oculto de upload */}
       <input
         ref={fileInputRef}
         type="file"
@@ -145,7 +236,7 @@ export function ScannerView({ onStatusChange }: ScannerViewProps) {
         className="hidden"
       />
 
-      {/* Visor de câmera / upload / prévia */}
+      {/* Visor de câmera / upload / bounding boxes */}
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -168,6 +259,11 @@ export function ScannerView({ onStatusChange }: ScannerViewProps) {
             />
             <div className="pointer-events-none absolute inset-4 border-2 border-dashed border-lcd-bg/60 rounded" />
           </>
+        ) : scanResult && previewUrl ? (
+          <canvas
+            ref={overlayCanvasRef}
+            className="w-full h-full object-contain"
+          />
         ) : previewUrl ? (
           <img
             src={previewUrl}
@@ -196,9 +292,9 @@ export function ScannerView({ onStatusChange }: ScannerViewProps) {
         </div>
       )}
 
-      {cameraError && (
+      {errorMessage && (
         <div className="border-2 border-lcd-dark bg-lcd-surface/70 px-3 py-2 rounded text-xs font-bold">
-          ! {cameraError}
+          ! {errorMessage}
         </div>
       )}
 
@@ -223,6 +319,18 @@ export function ScannerView({ onStatusChange }: ScannerViewProps) {
               <Upload className="w-3.5 h-3.5" />
               ENVIAR FOTO
             </button>
+
+            {selectedFile && (
+              <button
+                type="button"
+                disabled={isScanning}
+                onClick={handleScan}
+                className="flex items-center gap-1.5 px-3 py-2 rounded border-2 border-lcd-dark bg-dex-red text-white font-pixel text-[9px] hover:opacity-95 active:translate-y-0.5 disabled:opacity-50"
+              >
+                <ScanSearch className="w-3.5 h-3.5" />
+                {isScanning ? "ANALISANDO..." : "ESCANEAR LOTE"}
+              </button>
+            )}
           </>
         ) : (
           <>
@@ -256,6 +364,43 @@ export function ScannerView({ onStatusChange }: ScannerViewProps) {
           </button>
         )}
       </div>
+
+      {/* Resultado da análise */}
+      {scanResult && (
+        <div className="space-y-2 pt-1 border-t-2 border-lcd-dark">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+            {STAGES_ORDER.map((stage) => {
+              const pct = scanResult.summary.percentages[stage] ?? 0;
+              const count = scanResult.summary.counts[stage] ?? 0;
+              return (
+                <div
+                  key={stage}
+                  className="border-2 border-lcd-dark bg-lcd-surface/60 p-2 rounded"
+                >
+                  <div className="font-pixel text-[8px]">
+                    {stage.toUpperCase()}
+                  </div>
+                  <div className="font-retro text-2xl leading-none mt-1">
+                    {pct}%
+                  </div>
+                  <div className="text-[10px] opacity-80">{count} un.</div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="border-2 border-lcd-dark bg-lcd-surface/50 p-2.5 rounded text-xs space-y-1">
+            <div className="flex flex-wrap justify-between gap-2 font-bold">
+              <span>NOTA: {scanResult.summary.quality_score}/100</span>
+              <span>DETECÇÕES: {scanResult.summary.total_detections}</span>
+              <span>LATÊNCIA: {scanResult.inference_time_ms} ms</span>
+            </div>
+            <p className="leading-snug">
+              {scanResult.summary.harvest_recommendation}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

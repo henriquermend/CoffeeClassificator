@@ -14,3 +14,30 @@ export const DEX_TABS: DexTabMeta[] = [
   { id: "catalog", code: "02", label: "CATÁLOGO DEX", shortLabel: "DEX" },
   { id: "telemetry", code: "03", label: "STATUS DO SISTEMA", shortLabel: "SYS" },
 ];
+
+export interface DetectionBox {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  label: string;
+  confidence: number;
+}
+
+export interface MaturationSummary {
+  counts: Record<string, number>;
+  percentages: Record<string, number>;
+  total_detections: number;
+  dominant_stage: string;
+  avg_confidence: number;
+  quality_score: number;
+  harvest_recommendation: string;
+}
+
+export interface ScanResponse {
+  detections: DetectionBox[];
+  summary: MaturationSummary;
+  inference_time_ms: number;
+  model_version: string;
+  task_mode: string;
+}
