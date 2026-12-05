@@ -11,12 +11,11 @@ interface ScannerViewProps {
 
 const STAGE_COLORS: Record<string, string> = {
   Verde: "#4ADE80",
+  "Semi-maduro": "#FACC15",
   Cereja: "#EF4444",
   Passa: "#A855F7",
   Seco: "#F59E0B",
 };
-
-const STAGES_ORDER = ["Verde", "Cereja", "Passa", "Seco"] as const;
 
 function drawBoxesOnCanvas(
   canvas: HTMLCanvasElement,
@@ -368,8 +367,8 @@ export function ScannerView({ onStatusChange }: ScannerViewProps) {
       {/* Resultado da análise */}
       {scanResult && (
         <div className="space-y-2 pt-1 border-t-2 border-lcd-dark">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-            {STAGES_ORDER.map((stage) => {
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
+            {Object.keys(scanResult.summary.percentages).map((stage) => {
               const pct = scanResult.summary.percentages[stage] ?? 0;
               const count = scanResult.summary.counts[stage] ?? 0;
               return (
@@ -377,7 +376,7 @@ export function ScannerView({ onStatusChange }: ScannerViewProps) {
                   key={stage}
                   className="border-2 border-lcd-dark bg-lcd-surface/60 p-2 rounded"
                 >
-                  <div className="font-pixel text-[8px]">
+                  <div className="font-pixel text-[8px] truncate" title={stage}>
                     {stage.toUpperCase()}
                   </div>
                   <div className="font-retro text-2xl leading-none mt-1">

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import io
+import json
 import time
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -10,6 +12,15 @@ import numpy as np
 from PIL import Image
 
 from src.config import settings
+
+
+LABEL_TRANSLATIONS: dict[str, str] = {
+    "dry": "Seco",
+    "overripe": "Passa",
+    "ripe": "Cereja",
+    "semi_ripe": "Semi-maduro",
+    "unripe": "Verde",
+}
 
 
 def _load_tflite_interpreter_cls():
@@ -36,6 +47,24 @@ def _load_tflite_interpreter_cls():
         raise RuntimeError(
             "Nenhum runtime TFLite encontrado. Instale 'ai-edge-litert' (recomendado)."
         ) from exc
+
+
+def _extract_tflite_labels(model_path: Path, fallback_labels: list[str]) -> list[str]:
+    """Lê os nomes das classes embutidos no metadata.json do modelo TFLite (Ultralytics)."""
+    try:
+        with zipfile.ZipFile(model_path, "r") as zf:
+            if "metadata.json" not in zf.namelist():
+                return fallback_labels
+            meta = json.loads(zf.read("metadata.json").decode("utf-8"))
+            names = meta.get("names")
+            if isinstance(names, dict) and names:
+                ordered = [names[str(i)] for i in sorted(int(k) for k in names.keys())]
+                return [LABEL_TRANSLATIONS.get(name, name) for name in ordered]
+            if isinstance(names, list) and names:
+                return [LABEL_TRANSLATIONS.get(str(name), str(name)) for name in names]
+    except Exception:
+        pass
+    return fallback_labels
 
 
 @dataclass
@@ -113,6 +142,7 @@ def _calculate_quality_score(percentages: dict[str, float]) -> float:
     weights = {
         "Cereja": 1.0,
         "Passa": 0.72,
+        "Semi-maduro": 0.60,
         "Verde": 0.25,
         "Seco": 0.35,
     }
@@ -128,11 +158,14 @@ def _build_harvest_recommendation(
         return "Nenhum fruto detectado com confiança suficiente. Tente aproximar a câmera."
 
     cereja = percentages.get("Cereja", 0.0)
+    semi = percentages.get("Semi-maduro", 0.0)
     verde = percentages.get("Verde", 0.0)
     seco = percentages.get("Seco", 0.0)
 
-    if cereja >= 65.0:
+    if cereja >= 60.0:
         return "Ponto ideal de colheita: alta concentração de frutos Cereja."
+    if cereja + semi >= 65.0:
+        return "Janela próxima da colheita ideal: maioria entre Cereja e Semi-maduro."
     if verde >= 45.0:
         return "Colheita precoce: aguardar maturação (alto índice de frutos Verdes)."
     if seco >= 40.0:
@@ -166,6 +199,7 @@ class CoffeeInferenceService:
         """Substitui o modelo ativo em memória por um novo arquivo TFLite."""
         previous_path = self.model_path
         previous_version = self.model_version
+        previous_labels = self.labels
         previous_interpreter = self._interpreter
         previous_input = self._input_details
         previous_output = self._output_details
@@ -178,6 +212,7 @@ class CoffeeInferenceService:
         except Exception:
             self.model_path = previous_path
             self.model_version = previous_version
+            self.labels = previous_labels
             self._interpreter = previous_interpreter
             self._input_details = previous_input
             self._output_details = previous_output
@@ -190,6 +225,7 @@ class CoffeeInferenceService:
         if not self.model_path.is_file():
             raise FileNotFoundError(f"Arquivo de modelo não encontrado: {self.model_path}")
 
+        self.labels = _extract_tflite_labels(self.model_path, self.labels)
         interpreter_cls = _load_tflite_interpreter_cls()
         self._interpreter = interpreter_cls(model_path=str(self.model_path))
         self._interpreter.allocate_tensors()
@@ -200,8 +236,6 @@ class CoffeeInferenceService:
         """Converte bytes da imagem para o tensor [1, H, W, 3] esperado pelo TFLite."""
         with Image.open(io.BytesIO(image_bytes)) as img:
             rgb_img = img.convert("RGB")
-            orig_w, orig_h = rgb_img.size
-
             input_shape = self._input_details[0]["shape"]
             target_h, target_w = int(input_shape[1]), int(input_shape[2])
             resized = rgb_img.resize((target_w, target_h), Image.Resampling.BILINEAR)
