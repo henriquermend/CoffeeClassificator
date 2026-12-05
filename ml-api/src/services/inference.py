@@ -151,14 +151,37 @@ class CoffeeInferenceService:
         labels: list[str] | None = None,
         conf_threshold: float = 0.25,
         iou_threshold: float = 0.45,
+        model_version: str | None = None,
     ) -> None:
         self.model_path = model_path or settings.resolved_model_path()
         self.labels = labels or settings.class_labels
         self.conf_threshold = conf_threshold
         self.iou_threshold = iou_threshold
+        self.model_version = model_version or settings.model_version
         self._interpreter: Any = None
         self._input_details: list[dict[str, Any]] = []
         self._output_details: list[dict[str, Any]] = []
+
+    def reload_model(self, new_path: Path, model_version: str | None = None) -> None:
+        """Substitui o modelo ativo em memória por um novo arquivo TFLite."""
+        previous_path = self.model_path
+        previous_version = self.model_version
+        previous_interpreter = self._interpreter
+        previous_input = self._input_details
+        previous_output = self._output_details
+
+        try:
+            self.model_path = new_path
+            self.model_version = model_version or new_path.stem
+            self._interpreter = None
+            self.load_model()
+        except Exception:
+            self.model_path = previous_path
+            self.model_version = previous_version
+            self._interpreter = previous_interpreter
+            self._input_details = previous_input
+            self._output_details = previous_output
+            raise
 
     def load_model(self) -> None:
         """Carrega o modelo TFLite em memória na primeira chamada (lazy loading)."""
@@ -323,7 +346,7 @@ class CoffeeInferenceService:
             detections=detections,
             summary=summary,
             inference_time_ms=elapsed_ms,
-            model_version=settings.model_version,
+            model_version=self.model_version,
             task_mode=task_mode,
         )
 
