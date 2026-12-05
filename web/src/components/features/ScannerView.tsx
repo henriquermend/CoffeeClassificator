@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Camera, CameraOff, RotateCcw } from "lucide-react";
+import { Camera, CameraOff, RotateCcw, Upload } from "lucide-react";
 import { DexLedStatus } from "@/types/coffeedex";
 
 interface ScannerViewProps {
@@ -11,10 +11,13 @@ interface ScannerViewProps {
 export function ScannerView({ onStatusChange }: ScannerViewProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
-  const [capturedImageUrl, setCapturedImageUrl] = useState<string | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
 
   const stopCamera = () => {
     if (streamRef.current) {
@@ -33,10 +36,31 @@ export function ScannerView({ onStatusChange }: ScannerViewProps) {
   }, []);
 
   useEffect(() => {
+    return () => {
+      if (previewUrl && previewUrl.startsWith("blob:")) {
+        URL.revokeObjectURL(previewUrl);
+      }
+    };
+  }, [previewUrl]);
+
+  useEffect(() => {
     if (cameraActive && videoRef.current && streamRef.current) {
       videoRef.current.srcObject = streamRef.current;
     }
   }, [cameraActive]);
+
+  const setImageFromFile = (file: File) => {
+    if (!file.type.startsWith("image/")) {
+      setCameraError("Arquivo inválido. Selecione uma imagem (JPG, PNG ou WebP).");
+      onStatusChange("error");
+      return;
+    }
+    stopCamera();
+    setCameraError(null);
+    setSelectedFile(file);
+    setPreviewUrl(URL.createObjectURL(file));
+    onStatusChange("ready");
+  };
 
   const startCamera = async () => {
     setCameraError(null);
@@ -52,7 +76,8 @@ export function ScannerView({ onStatusChange }: ScannerViewProps) {
         audio: false,
       });
       streamRef.current = stream;
-      setCapturedImageUrl(null);
+      setSelectedFile(null);
+      setPreviewUrl(null);
       setCameraActive(true);
       onStatusChange("idle");
     } catch {
@@ -72,22 +97,66 @@ export function ScannerView({ onStatusChange }: ScannerViewProps) {
     if (!ctx) return;
 
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
-    setCapturedImageUrl(dataUrl);
-    stopCamera();
-    onStatusChange("ready");
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) return;
+        const captured = new File([blob], `webcam-${Date.now()}.jpg`, {
+          type: "image/jpeg",
+        });
+        setImageFromFile(captured);
+      },
+      "image/jpeg",
+      0.92
+    );
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setImageFromFile(file);
+    }
+    e.target.value = "";
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      setImageFromFile(file);
+    }
   };
 
   const resetPreview = () => {
-    setCapturedImageUrl(null);
+    setSelectedFile(null);
+    setPreviewUrl(null);
     setCameraError(null);
     onStatusChange("idle");
   };
 
   return (
     <div className="space-y-3">
-      {/* Visor de câmera / prévia */}
-      <div className="relative border-2 border-lcd-dark rounded bg-lcd-dark/90 overflow-hidden aspect-video flex items-center justify-center">
+      {/* Input oculto de upload */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handleFileChange}
+        className="hidden"
+      />
+
+      {/* Visor de câmera / upload / prévia */}
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setIsDragging(true);
+        }}
+        onDragLeave={() => setIsDragging(false)}
+        onDrop={handleDrop}
+        className={`relative border-2 rounded bg-lcd-dark/90 overflow-hidden aspect-video flex items-center justify-center transition-colors ${
+          isDragging ? "border-led-yellow bg-lcd-dark" : "border-lcd-dark"
+        }`}
+      >
         {cameraActive ? (
           <>
             <video
@@ -97,13 +166,12 @@ export function ScannerView({ onStatusChange }: ScannerViewProps) {
               muted
               className="w-full h-full object-cover"
             />
-            {/* Mira retrô no visor */}
             <div className="pointer-events-none absolute inset-4 border-2 border-dashed border-lcd-bg/60 rounded" />
           </>
-        ) : capturedImageUrl ? (
+        ) : previewUrl ? (
           <img
-            src={capturedImageUrl}
-            alt="Frame capturado pela câmera"
+            src={previewUrl}
+            alt="Prévia do lote de café"
             className="w-full h-full object-contain"
           />
         ) : (
@@ -111,11 +179,22 @@ export function ScannerView({ onStatusChange }: ScannerViewProps) {
             <Camera className="w-8 h-8 mx-auto opacity-80" />
             <p className="font-pixel text-[9px]">VISOR ÓPTICO PRONTO</p>
             <p className="text-[11px] opacity-80">
-              Abra a câmera para capturar um lote de frutos de café.
+              Abra a câmera, envie uma foto ou arraste a imagem para cá.
             </p>
           </div>
         )}
       </div>
+
+      {selectedFile && !cameraActive && (
+        <div className="flex items-center justify-between text-[11px] px-1">
+          <span className="truncate font-bold">
+            ARQUIVO: {selectedFile.name}
+          </span>
+          <span className="opacity-80">
+            {(selectedFile.size / 1024).toFixed(0)} KB
+          </span>
+        </div>
+      )}
 
       {cameraError && (
         <div className="border-2 border-lcd-dark bg-lcd-surface/70 px-3 py-2 rounded text-xs font-bold">
@@ -126,14 +205,25 @@ export function ScannerView({ onStatusChange }: ScannerViewProps) {
       {/* Controles do Scanner */}
       <div className="flex flex-wrap gap-2">
         {!cameraActive ? (
-          <button
-            type="button"
-            onClick={startCamera}
-            className="flex items-center gap-1.5 px-3 py-2 rounded border-2 border-lcd-dark bg-lcd-dark text-lcd-bg font-pixel text-[9px] hover:opacity-90 active:translate-y-0.5"
-          >
-            <Camera className="w-3.5 h-3.5" />
-            ABRIR CÂMERA
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={startCamera}
+              className="flex items-center gap-1.5 px-3 py-2 rounded border-2 border-lcd-dark bg-lcd-dark text-lcd-bg font-pixel text-[9px] hover:opacity-90 active:translate-y-0.5"
+            >
+              <Camera className="w-3.5 h-3.5" />
+              ABRIR CÂMERA
+            </button>
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="flex items-center gap-1.5 px-3 py-2 rounded border-2 border-lcd-dark bg-lcd-surface text-lcd-dark font-pixel text-[9px] hover:opacity-90 active:translate-y-0.5"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              ENVIAR FOTO
+            </button>
+          </>
         ) : (
           <>
             <button
@@ -155,7 +245,7 @@ export function ScannerView({ onStatusChange }: ScannerViewProps) {
           </>
         )}
 
-        {capturedImageUrl && !cameraActive && (
+        {previewUrl && !cameraActive && (
           <button
             type="button"
             onClick={resetPreview}
