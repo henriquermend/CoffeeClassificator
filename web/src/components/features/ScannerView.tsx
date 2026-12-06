@@ -1,20 +1,28 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Camera, CameraOff, RotateCcw, ScanSearch, Upload } from "lucide-react";
+import {
+  BookmarkPlus,
+  Camera,
+  CameraOff,
+  RotateCcw,
+  ScanSearch,
+  Upload,
+} from "lucide-react";
 import { scanCoffeeBatch } from "@/services/api";
 import { DetectionBox, DexLedStatus, ScanResponse } from "@/types/coffeedex";
 
 interface ScannerViewProps {
   onStatusChange: (status: DexLedStatus) => void;
+  onSaveBatch: (result: ScanResponse) => void;
 }
 
 const STAGE_COLORS: Record<string, string> = {
-  Verde: "#4ADE80",
-  "Semi-maduro": "#FACC15",
-  Cereja: "#EF4444",
-  Passa: "#A855F7",
-  Seco: "#F59E0B",
+  Verde: "#8BE06B",
+  "Semi-maduro": "#FFC24D",
+  Cereja: "#FF6A5B",
+  Passa: "#D9A6FF",
+  Seco: "#E3A21A",
 };
 
 function drawBoxesOnCanvas(
@@ -40,7 +48,7 @@ function drawBoxesOnCanvas(
       const y = box.y1 * canvas.height;
       const w = (box.x2 - box.x1) * canvas.width;
       const h = (box.y2 - box.y1) * canvas.height;
-      const color = STAGE_COLORS[box.label] ?? "#FACC15";
+      const color = STAGE_COLORS[box.label] ?? "#FFC24D";
 
       ctx.strokeStyle = color;
       ctx.lineWidth = lineWidth;
@@ -51,7 +59,7 @@ function drawBoxesOnCanvas(
       const tagHeight = fontSize + 6;
       const tagY = Math.max(0, y - tagHeight);
 
-      ctx.fillStyle = "rgba(15, 56, 15, 0.88)";
+      ctx.fillStyle = "rgba(30, 38, 28, 0.9)";
       ctx.fillRect(x, tagY, textWidth + 10, tagHeight);
 
       ctx.fillStyle = color;
@@ -61,7 +69,7 @@ function drawBoxesOnCanvas(
   img.src = imageSrc;
 }
 
-export function ScannerView({ onStatusChange }: ScannerViewProps) {
+export function ScannerView({ onStatusChange, onSaveBatch }: ScannerViewProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -74,6 +82,7 @@ export function ScannerView({ onStatusChange }: ScannerViewProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
   const [scanResult, setScanResult] = useState<ScanResponse | null>(null);
+  const [savedNotice, setSavedNotice] = useState(false);
 
   const stopCamera = () => {
     if (streamRef.current) {
@@ -117,15 +126,14 @@ export function ScannerView({ onStatusChange }: ScannerViewProps) {
 
   const setImageFromFile = (file: File) => {
     if (!file.type.startsWith("image/")) {
-      setErrorMessage(
-        "Arquivo inválido. Selecione uma imagem (JPG, PNG ou WebP)."
-      );
+      setErrorMessage("Envie uma imagem válida (JPG, PNG ou WebP).");
       onStatusChange("error");
       return;
     }
     stopCamera();
     setErrorMessage(null);
     setScanResult(null);
+    setSavedNotice(false);
     setSelectedFile(file);
     setPreviewUrl(URL.createObjectURL(file));
     onStatusChange("ready");
@@ -134,7 +142,7 @@ export function ScannerView({ onStatusChange }: ScannerViewProps) {
   const startCamera = async () => {
     setErrorMessage(null);
     if (!navigator.mediaDevices?.getUserMedia) {
-      setErrorMessage("Navegador sem suporte a câmera (getUserMedia).");
+      setErrorMessage("Navegador sem suporte à câmera.");
       onStatusChange("error");
       return;
     }
@@ -148,10 +156,11 @@ export function ScannerView({ onStatusChange }: ScannerViewProps) {
       setSelectedFile(null);
       setPreviewUrl(null);
       setScanResult(null);
+      setSavedNotice(false);
       setCameraActive(true);
       onStatusChange("idle");
     } catch {
-      setErrorMessage("Permissão de câmera negada ou dispositivo não encontrado.");
+      setErrorMessage("Câmera indisponível ou permissão negada.");
       onStatusChange("error");
     }
   };
@@ -170,7 +179,7 @@ export function ScannerView({ onStatusChange }: ScannerViewProps) {
     canvas.toBlob(
       (blob) => {
         if (!blob) return;
-        const captured = new File([blob], `webcam-${Date.now()}.jpg`, {
+        const captured = new File([blob], `camera-${Date.now()}.jpg`, {
           type: "image/jpeg",
         });
         setImageFromFile(captured);
@@ -182,9 +191,7 @@ export function ScannerView({ onStatusChange }: ScannerViewProps) {
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      setImageFromFile(file);
-    }
+    if (file) setImageFromFile(file);
     e.target.value = "";
   };
 
@@ -192,14 +199,13 @@ export function ScannerView({ onStatusChange }: ScannerViewProps) {
     e.preventDefault();
     setIsDragging(false);
     const file = e.dataTransfer.files?.[0];
-    if (file) {
-      setImageFromFile(file);
-    }
+    if (file) setImageFromFile(file);
   };
 
   const handleScan = async () => {
     if (!selectedFile || isScanning) return;
     setErrorMessage(null);
+    setSavedNotice(false);
     setIsScanning(true);
     onStatusChange("scanning");
 
@@ -208,25 +214,32 @@ export function ScannerView({ onStatusChange }: ScannerViewProps) {
       setScanResult(result);
       onStatusChange("ready");
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : "Erro inesperado ao analisar lote.";
-      setErrorMessage(msg);
+      setErrorMessage(
+        err instanceof Error ? err.message : "Erro ao analisar amostra."
+      );
       onStatusChange("error");
     } finally {
       setIsScanning(false);
     }
   };
 
+  const handleSave = () => {
+    if (!scanResult || savedNotice) return;
+    onSaveBatch(scanResult);
+    setSavedNotice(true);
+  };
+
   const resetPreview = () => {
     setSelectedFile(null);
     setPreviewUrl(null);
     setScanResult(null);
+    setSavedNotice(false);
     setErrorMessage(null);
     onStatusChange("idle");
   };
 
   return (
-    <div className="space-y-3">
+    <div className="p-3 sm:p-4 grid grid-cols-1 md:grid-cols-[1fr_210px] gap-3 h-full">
       <input
         ref={fileInputRef}
         type="file"
@@ -235,171 +248,195 @@ export function ScannerView({ onStatusChange }: ScannerViewProps) {
         className="hidden"
       />
 
-      {/* Visor de câmera / upload / bounding boxes */}
-      <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          setIsDragging(true);
-        }}
-        onDragLeave={() => setIsDragging(false)}
-        onDrop={handleDrop}
-        className={`relative border-2 rounded bg-lcd-dark/90 overflow-hidden aspect-video flex items-center justify-center transition-colors ${
-          isDragging ? "border-led-yellow bg-lcd-dark" : "border-lcd-dark"
-        }`}
-      >
-        {cameraActive ? (
-          <>
-            <video
-              ref={videoRef}
-              autoPlay
-              playsInline
-              muted
-              className="w-full h-full object-cover"
+      {/* Esquerda: visor + botões */}
+      <div className="flex flex-col gap-2.5 min-w-0">
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setIsDragging(true);
+          }}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={handleDrop}
+          className={`relative border-2 bg-[#17241A] overflow-hidden aspect-[4/3] max-h-[270px] flex items-center justify-center ${
+            isDragging ? "border-lcd-amber" : "border-lcd-dark"
+          }`}
+        >
+          {cameraActive ? (
+            <>
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+                className="w-full h-full object-cover"
+              />
+              <div className="pointer-events-none absolute inset-3 border-2 border-dashed border-lcd-bg/60" />
+            </>
+          ) : scanResult && previewUrl ? (
+            <canvas
+              ref={overlayCanvasRef}
+              className="w-full h-full object-contain"
             />
-            <div className="pointer-events-none absolute inset-4 border-2 border-dashed border-lcd-bg/60 rounded" />
-          </>
-        ) : scanResult && previewUrl ? (
-          <canvas
-            ref={overlayCanvasRef}
-            className="w-full h-full object-contain"
-          />
-        ) : previewUrl ? (
-          <img
-            src={previewUrl}
-            alt="Prévia do lote de café"
-            className="w-full h-full object-contain"
-          />
-        ) : (
-          <div className="p-4 text-center space-y-2 text-lcd-bg">
-            <Camera className="w-8 h-8 mx-auto opacity-80" />
-            <p className="font-pixel text-[9px]">VISOR ÓPTICO PRONTO</p>
-            <p className="text-[11px] opacity-80">
-              Abra a câmera, envie uma foto ou arraste a imagem para cá.
-            </p>
+          ) : previewUrl ? (
+            <img
+              src={previewUrl}
+              alt="Amostra selecionada"
+              className="w-full h-full object-contain"
+            />
+          ) : (
+            <div className="p-4 text-center space-y-1.5 text-lcd-bg">
+              <Camera className="w-7 h-7 mx-auto opacity-80" />
+              <p className="font-pixel text-[8px]">PRONTO PARA CAPTURA</p>
+              <p className="font-retro text-lg opacity-80">
+                Use a câmera ou envie uma foto do lote.
+              </p>
+            </div>
+          )}
+        </div>
+
+        {errorMessage && (
+          <div className="border-2 border-lcd-dark bg-lcd-surface px-2.5 py-1.5 font-retro text-lg leading-tight">
+            ! {errorMessage}
           </div>
         )}
-      </div>
 
-      {selectedFile && !cameraActive && (
-        <div className="flex items-center justify-between text-[11px] px-1">
-          <span className="truncate font-bold">
-            ARQUIVO: {selectedFile.name}
-          </span>
-          <span className="opacity-80">
-            {(selectedFile.size / 1024).toFixed(0)} KB
-          </span>
-        </div>
-      )}
-
-      {errorMessage && (
-        <div className="border-2 border-lcd-dark bg-lcd-surface/70 px-3 py-2 rounded text-xs font-bold">
-          ! {errorMessage}
-        </div>
-      )}
-
-      {/* Controles do Scanner */}
-      <div className="flex flex-wrap gap-2">
-        {!cameraActive ? (
-          <>
-            <button
-              type="button"
-              onClick={startCamera}
-              className="flex items-center gap-1.5 px-3 py-2 rounded border-2 border-lcd-dark bg-lcd-dark text-lcd-bg font-pixel text-[9px] hover:opacity-90 active:translate-y-0.5"
-            >
-              <Camera className="w-3.5 h-3.5" />
-              ABRIR CÂMERA
-            </button>
-
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="flex items-center gap-1.5 px-3 py-2 rounded border-2 border-lcd-dark bg-lcd-surface text-lcd-dark font-pixel text-[9px] hover:opacity-90 active:translate-y-0.5"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              ENVIAR FOTO
-            </button>
-
-            {selectedFile && (
+        <div className="flex flex-wrap gap-2 mt-auto">
+          {!cameraActive ? (
+            <>
               <button
                 type="button"
-                disabled={isScanning}
-                onClick={handleScan}
-                className="flex items-center gap-1.5 px-3 py-2 rounded border-2 border-lcd-dark bg-dex-red text-white font-pixel text-[9px] hover:opacity-95 active:translate-y-0.5 disabled:opacity-50"
+                onClick={startCamera}
+                className="flex items-center gap-1.5 px-3 py-2 bg-lcd-dark text-lcd-bg font-pixel text-[8px] shadow-[2px_2px_0_#4A2E1B] active:translate-y-0.5"
               >
-                <ScanSearch className="w-3.5 h-3.5" />
-                {isScanning ? "ANALISANDO..." : "ESCANEAR LOTE"}
+                <Camera className="w-3.5 h-3.5" />
+                CÂMERA
               </button>
-            )}
-          </>
-        ) : (
-          <>
-            <button
-              type="button"
-              onClick={captureFrame}
-              className="flex items-center gap-1.5 px-3 py-2 rounded border-2 border-lcd-dark bg-dex-red text-white font-pixel text-[9px] hover:opacity-95 active:translate-y-0.5"
-            >
-              <Camera className="w-3.5 h-3.5" />
-              CAPTURAR FRAME
-            </button>
-            <button
-              type="button"
-              onClick={stopCamera}
-              className="flex items-center gap-1.5 px-3 py-2 rounded border-2 border-lcd-dark bg-lcd-surface text-lcd-dark font-pixel text-[9px] hover:opacity-90 active:translate-y-0.5"
-            >
-              <CameraOff className="w-3.5 h-3.5" />
-              FECHAR
-            </button>
-          </>
-        )}
 
-        {previewUrl && !cameraActive && (
-          <button
-            type="button"
-            onClick={resetPreview}
-            className="flex items-center gap-1.5 px-3 py-2 rounded border-2 border-lcd-dark bg-lcd-surface text-lcd-dark font-pixel text-[9px] hover:opacity-90 active:translate-y-0.5"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            LIMPAR
-          </button>
-        )}
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="flex items-center gap-1.5 px-3 py-2 bg-lcd-surface text-lcd-dark border-2 border-lcd-dark font-pixel text-[8px] active:translate-y-0.5"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                ENVIAR FOTO
+              </button>
+
+              {selectedFile && (
+                <button
+                  type="button"
+                  disabled={isScanning}
+                  onClick={handleScan}
+                  className="flex-1 min-w-[140px] flex items-center justify-center gap-1.5 px-3 py-2 bg-lcd-cherry text-lcd-bg font-pixel text-[8px] shadow-[2px_2px_0_#4A2E1B] active:translate-y-0.5 disabled:opacity-50"
+                >
+                  <ScanSearch className="w-3.5 h-3.5" />
+                  {isScanning ? "ANALISANDO..." : "ESCANEAR"}
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={captureFrame}
+                className="flex items-center gap-1.5 px-3 py-2 bg-lcd-cherry text-lcd-bg font-pixel text-[8px] shadow-[2px_2px_0_#4A2E1B] active:translate-y-0.5"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                CAPTURAR
+              </button>
+              <button
+                type="button"
+                onClick={stopCamera}
+                className="flex items-center gap-1.5 px-3 py-2 bg-lcd-surface text-lcd-dark border-2 border-lcd-dark font-pixel text-[8px] active:translate-y-0.5"
+              >
+                <CameraOff className="w-3.5 h-3.5" />
+                FECHAR
+              </button>
+            </>
+          )}
+
+          {previewUrl && !cameraActive && (
+            <button
+              type="button"
+              onClick={resetPreview}
+              aria-label="Limpar imagem"
+              className="flex items-center gap-1 px-2.5 py-2 bg-lcd-surface text-lcd-dark border-2 border-lcd-dark font-pixel text-[8px] active:translate-y-0.5"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Resultado da análise */}
-      {scanResult && (
-        <div className="space-y-2 pt-1 border-t-2 border-lcd-dark">
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
-            {Object.keys(scanResult.summary.percentages).map((stage) => {
-              const pct = scanResult.summary.percentages[stage] ?? 0;
-              const count = scanResult.summary.counts[stage] ?? 0;
-              return (
-                <div
-                  key={stage}
-                  className="border-2 border-lcd-dark bg-lcd-surface/60 p-2 rounded"
-                >
-                  <div className="font-pixel text-[8px] truncate" title={stage}>
-                    {stage.toUpperCase()}
-                  </div>
-                  <div className="font-retro text-2xl leading-none mt-1">
-                    {pct}%
-                  </div>
-                  <div className="text-[10px] opacity-80">{count} un.</div>
-                </div>
-              );
-            })}
-          </div>
+      {/* Direita: distribuição e resumo */}
+      <aside className="md:border-l-2 border-t-2 md:border-t-0 border-lcd-dark pt-2 md:pt-0 md:pl-3 flex flex-col gap-2">
+        <div className="font-pixel text-[8px] border-b border-lcd-dark pb-1">
+          MATURAÇÃO DO LOTE
+        </div>
 
-          <div className="border-2 border-lcd-dark bg-lcd-surface/50 p-2.5 rounded text-xs space-y-1">
-            <div className="flex flex-wrap justify-between gap-2 font-bold">
-              <span>NOTA: {scanResult.summary.quality_score}/100</span>
-              <span>DETECÇÕES: {scanResult.summary.total_detections}</span>
-              <span>LATÊNCIA: {scanResult.inference_time_ms} ms</span>
+        <div className="space-y-1.5">
+          {Object.entries(
+            scanResult?.summary.percentages ?? {
+              Cereja: 0,
+              "Semi-maduro": 0,
+              Verde: 0,
+              Passa: 0,
+              Seco: 0,
+            }
+          ).map(([stage, pct]) => (
+            <div
+              key={stage}
+              className="grid grid-cols-[74px_1fr_34px] items-center gap-1.5 text-sm leading-none"
+            >
+              <span className="font-retro text-base truncate">{stage}</span>
+              <span className="h-2.5 border border-lcd-dark bg-white/30 block">
+                <span
+                  className="block h-full transition-all"
+                  style={{
+                    width: `${pct}%`,
+                    backgroundColor: STAGE_COLORS[stage] ?? "#4A2E1B",
+                  }}
+                />
+              </span>
+              <span className="font-retro text-base text-right">{pct}%</span>
             </div>
-            <p className="leading-snug">
-              {scanResult.summary.harvest_recommendation}
-            </p>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5 pt-1">
+          <div className="border-2 border-lcd-dark p-1.5">
+            <div className="font-retro text-sm leading-none opacity-75">
+              Frutos
+            </div>
+            <div className="font-retro text-2xl leading-none mt-0.5">
+              {scanResult?.summary.total_detections ?? 0}
+            </div>
+          </div>
+          <div className="border-2 border-lcd-dark p-1.5">
+            <div className="font-retro text-sm leading-none opacity-75">
+              Nota
+            </div>
+            <div className="font-retro text-2xl leading-none mt-0.5">
+              {scanResult ? `${scanResult.summary.quality_score}` : "--"}
+            </div>
           </div>
         </div>
-      )}
+
+        {scanResult && (
+          <p className="border border-lcd-dark bg-white/40 p-1.5 font-retro text-base leading-tight">
+            {scanResult.summary.harvest_recommendation}
+          </p>
+        )}
+
+        <button
+          type="button"
+          disabled={!scanResult || savedNotice}
+          onClick={handleSave}
+          className="mt-auto flex items-center justify-center gap-1.5 px-2.5 py-2 bg-lcd-dark text-lcd-bg font-pixel text-[8px] shadow-[2px_2px_0_#4A2E1B] disabled:opacity-40 disabled:shadow-none"
+        >
+          <BookmarkPlus className="w-3.5 h-3.5" />
+          {savedNotice ? "SALVO NA COFFEEDEX" : "SALVAR NA COFFEEDEX"}
+        </button>
+      </aside>
     </div>
   );
 }

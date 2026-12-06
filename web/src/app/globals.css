@@ -4,31 +4,30 @@
 
 @layer utilities {
   .lcd-scanlines {
-    background-image: linear-gradient(
-      rgba(15, 56, 15, 0.08) 50%,
-      rgba(0, 0, 0, 0.12) 50%
-    );
-    background-size: 100% 4px;
-  }
-
-  .lcd-pixel-grid {
     background-image:
-      linear-gradient(to right, rgba(15, 56, 15, 0.06) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(15, 56, 15, 0.06) 1px, transparent 1px);
-    background-size: 3px 3px;
+      repeating-linear-gradient(
+        to bottom,
+        rgba(30, 38, 28, 0) 0 2px,
+        rgba(30, 38, 28, 0.05) 2px 3px
+      ),
+      repeating-linear-gradient(
+        to right,
+        rgba(30, 38, 28, 0) 0 3px,
+        rgba(30, 38, 28, 0.03) 3px 4px
+      );
   }
 
   .retro-scrollbar::-webkit-scrollbar {
-    width: 8px;
+    width: 7px;
+    height: 7px;
   }
 
   .retro-scrollbar::-webkit-scrollbar-track {
-    background: #8bac0f;
-    border-left: 2px solid #0f380f;
+    background: #d9d3c0;
+    border-left: 2px solid #1e261c;
   }
 
   .retro-scrollbar::-webkit-scrollbar-thumb {
-    background: #306230;
-    border: 1px solid #0f380f;
+    background: #4a2e1b;
   }
 }
