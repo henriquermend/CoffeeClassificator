@@ -1,0 +1,64 @@
+name: CoffeeDex CI
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  ml-api-ci:
+    name: Backend ML API (pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ml-api
+
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: ml-api/requirements*.txt
+
+      - name: Instalar dependências de teste e inferência
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Executar testes com pytest
+        run: pytest tests -v
+
+  web-ci:
+    name: Frontend Web (Next.js)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Verificar tipagem TypeScript
+        run: npx tsc --noEmit
+
+      - name: Build de produção Next.js
+        run: npm run build
