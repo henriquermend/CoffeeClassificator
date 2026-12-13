@@ -23,6 +23,7 @@ const STAGE_COLORS: Record<string, string> = {
   Cereja: "#FF6A5B",
   Passa: "#D9A6FF",
   Seco: "#E3A21A",
+  Doente: "#F43F5E",
 };
 
 function drawBoxesOnCanvas(
@@ -381,6 +382,7 @@ export function ScannerView({ onStatusChange, onSaveBatch }: ScannerViewProps) {
               Verde: 0,
               Passa: 0,
               Seco: 0,
+              Doente: 0,
             }
           ).map(([stage, pct]) => (
             <div

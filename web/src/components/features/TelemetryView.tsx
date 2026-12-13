@@ -51,7 +51,7 @@ export function TelemetryView() {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".tflite"
+        accept=".pt"
         onChange={handleModelUpload}
         className="hidden"
       />
@@ -85,7 +85,7 @@ export function TelemetryView() {
               MODELO ATIVO
             </div>
             <div className="font-retro text-2xl leading-tight mt-0.5">
-              {data?.model_version ?? "yolo-coffee-v1.0-tflite"}
+              {data?.model_version ?? "yolo26n.pt"}
             </div>
           </div>
 
@@ -95,7 +95,7 @@ export function TelemetryView() {
             className="flex items-center gap-1.5 px-3 py-2 bg-lcd-amber text-lcd-dark font-pixel text-[8px] shadow-[2px_2px_0_#000] active:translate-y-0.5"
           >
             <Upload className="w-3.5 h-3.5" />
-            TROCAR MODELO (.TFLITE)
+            TROCAR MODELO (.PT)
           </button>
         </div>
 
