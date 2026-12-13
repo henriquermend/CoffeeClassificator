@@ -47,4 +47,7 @@ class CultivarSchema(BaseModel):
     acidity: int = Field(..., ge=1, le=10)
     body: int = Field(..., ge=1, le=10)
     sweetness: int = Field(..., ge=1, le=10)
+    price_estimate: str
+    flavor_notes: list[str]
+    image_url: str | None = None
     notes: str
