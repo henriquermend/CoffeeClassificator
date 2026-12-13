@@ -1,0 +1,22 @@
+# Ambientes virtuais Python
+.venv/
+venv/
+env/
+
+# Cache Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Variáveis de ambiente locais
+.env
+.env.local
+
+# Artefatos locais de MLOps
+mlruns/
+mlartifacts/
+
+# Pesos adicionais locais (o peso base já é versionado em /app/assets/)
+models/*.pt
+models/*.onnx
+models/*.tflite
