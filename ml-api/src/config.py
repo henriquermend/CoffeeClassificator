@@ -4,17 +4,24 @@ from pydantic import BaseModel
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DEFAULT_MODEL_PATH = (BASE_DIR.parent / "app" / "assets" / "best_float32.tflite").resolve()
+DEFAULT_MODEL_PATH = (BASE_DIR.parent / "app" / "assets" / "yolo26n.pt").resolve()
 
 
 class Settings(BaseModel):
     """Configurações centrais do backend de inferência e MLOps da CoffeeDex."""
 
     app_name: str = os.getenv("APP_NAME", "CoffeeDex ML API")
-    app_version: str = os.getenv("APP_VERSION", "0.1.0")
-    model_version: str = os.getenv("MODEL_VERSION", "yolo-coffee-v1.0-tflite")
+    app_version: str = os.getenv("APP_VERSION", "0.2.0")
     model_path: str = os.getenv("MODEL_PATH", str(DEFAULT_MODEL_PATH))
-    class_labels: list[str] = ["Verde", "Cereja", "Passa", "Seco"]
+    model_version: str = os.getenv("MODEL_VERSION", Path(model_path).name)
+    class_labels: list[str] = [
+        "Passa",
+        "Cereja",
+        "Semi-maduro",
+        "Verde",
+        "Doente",
+        "Seco",
+    ]
     cors_origins: list[str] = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",

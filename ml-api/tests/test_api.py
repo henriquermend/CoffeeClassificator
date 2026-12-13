@@ -21,15 +21,27 @@ def test_health_endpoint():
     body = resp.json()
     assert body["status"] == "ok"
     assert body["service"] == "coffeedex-ml-api"
+    assert body["model_version"] == "yolo26n.pt"
     assert isinstance(body["model_exists"], bool)
 
 
-def test_list_cultivars():
+def test_list_and_filter_cultivars():
     resp = client.get("/api/v1/cultivars")
     assert resp.status_code == 200
     cultivars = resp.json()
-    assert len(cultivars) >= 5
+    assert len(cultivars) >= 6
     assert cultivars[0]["code"] == "#001"
+
+    filtered = client.get("/api/v1/cultivars?q=geisha").json()
+    assert len(filtered) == 1
+    assert filtered[0]["id"] == "geisha"
+
+    detail = client.get("/api/v1/cultivars/geisha")
+    assert detail.status_code == 200
+    assert detail.json()["id"] == "geisha"
+
+    not_found = client.get("/api/v1/cultivars/nao-existe")
+    assert not_found.status_code == 404
 
 
 def test_telemetry_endpoint():
@@ -55,6 +67,7 @@ def test_scan_endpoint_with_valid_image():
     body = resp.json()
     assert "detections" in body
     assert "summary" in body
+    assert body["model_version"] == "yolo26n.pt"
     assert body["inference_time_ms"] >= 0.0
 
     after_scans = client.get("/api/v1/telemetry").json()["total_scans"]
@@ -72,6 +85,6 @@ def test_scan_endpoint_rejects_non_image():
 def test_model_upload_rejects_invalid_extension():
     resp = client.post(
         "/api/v1/models/upload",
-        files={"file": ("model.txt", io.BytesIO(b"fake"), "text/plain")},
+        files={"file": ("model.tflite", io.BytesIO(b"fake"), "application/octet-stream")},
     )
     assert resp.status_code == 400

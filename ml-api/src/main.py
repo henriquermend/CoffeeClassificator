@@ -5,12 +5,12 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.config import BASE_DIR, settings
-from src.data.cultivars import CULTIVARS_CATALOG
 from src.schemas import (
     CultivarSchema,
     ModelUploadResponseSchema,
     ScanResponseSchema,
 )
+from src.services.coffee_catalog import coffee_catalog_service
 from src.services.inference import inference_service
 from src.services.telemetry import telemetry_service
 
@@ -18,7 +18,7 @@ from src.services.telemetry import telemetry_service
 app = FastAPI(
     title=settings.app_name,
     version=settings.app_version,
-    description="API de inferência YOLO/TFLite, catálogo de cultivares e telemetria MLOps para a CoffeeDex.",
+    description="API de inferência YOLO (.pt), catálogo de cultivares e telemetria MLOps para a CoffeeDex.",
 )
 
 app.add_middleware(
@@ -91,12 +91,12 @@ def get_telemetry() -> dict:
     tags=["MLOps"],
 )
 async def upload_custom_model(file: UploadFile = File(...)) -> ModelUploadResponseSchema:
-    """Permite subir um modelo .tflite customizado de café e ativá-lo em memória."""
+    """Permite subir um modelo YOLO (.pt) customizado de café e ativá-lo em memória."""
     filename = Path(file.filename or "").name
-    if not filename.lower().endswith(".tflite"):
+    if not filename.lower().endswith(".pt"):
         raise HTTPException(
             status_code=400,
-            detail="Formato não suportado no momento. Envie um arquivo .tflite.",
+            detail="Formato não suportado. Envie um arquivo .pt do YOLO.",
         )
 
     model_bytes = await file.read()
@@ -109,7 +109,7 @@ async def upload_custom_model(file: UploadFile = File(...)) -> ModelUploadRespon
     target_path.write_bytes(model_bytes)
 
     try:
-        inference_service.reload_model(target_path, model_version=target_path.stem)
+        inference_service.reload_model(target_path, model_version=filename)
         telemetry_service.set_active_model(inference_service.model_version)
     except Exception as exc:
         target_path.unlink(missing_ok=True)
@@ -127,6 +127,22 @@ async def upload_custom_model(file: UploadFile = File(...)) -> ModelUploadRespon
 
 
 @app.get("/api/v1/cultivars", response_model=list[CultivarSchema], tags=["Catálogo"])
-def list_cultivars() -> list[CultivarSchema]:
-    """Retorna o catálogo base de cultivares de café da CoffeeDex."""
-    return CULTIVARS_CATALOG
+def list_cultivars(
+    q: str | None = None,
+    rarity: str | None = None,
+) -> list[CultivarSchema]:
+    """Retorna o catálogo de cultivares de café com filtro opcional por busca ou raridade."""
+    return coffee_catalog_service.list_cultivars(query=q, rarity=rarity)
+
+
+@app.get(
+    "/api/v1/cultivars/{cultivar_id}",
+    response_model=CultivarSchema,
+    tags=["Catálogo"],
+)
+def get_cultivar_detail(cultivar_id: str) -> CultivarSchema:
+    """Retorna os detalhes completos de uma cultivar pelo ID."""
+    item = coffee_catalog_service.get_by_id(cultivar_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Cultivar não encontrada.")
+    return item
