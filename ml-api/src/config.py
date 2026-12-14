@@ -4,7 +4,18 @@ from pydantic import BaseModel
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DEFAULT_MODEL_PATH = (BASE_DIR.parent / "app" / "assets" / "yolo26n.pt").resolve()
+LOCAL_MODEL_PATH = (BASE_DIR / "models" / "yolo26n.pt").resolve()
+APP_ASSET_MODEL_PATH = (BASE_DIR.parent / "app" / "assets" / "yolo26n.pt").resolve()
+DEFAULT_MODEL_PATH = (
+    LOCAL_MODEL_PATH if LOCAL_MODEL_PATH.is_file() else APP_ASSET_MODEL_PATH
+)
+
+
+def _parse_cors_origins() -> list[str]:
+    raw = os.getenv("CORS_ORIGINS", "*").strip()
+    if raw == "*":
+        return ["*"]
+    return [origin.strip() for origin in raw.split(",") if origin.strip()]
 
 
 class Settings(BaseModel):
@@ -22,10 +33,7 @@ class Settings(BaseModel):
         "Doente",
         "Seco",
     ]
-    cors_origins: list[str] = [
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-    ]
+    cors_origins: list[str] = _parse_cors_origins()
     mlflow_enabled: bool = os.getenv("MLFLOW_ENABLED", "false").lower() == "true"
     mlflow_experiment: str = os.getenv("MLFLOW_EXPERIMENT", "coffeedex-inference")
 

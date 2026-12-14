@@ -16,7 +16,8 @@ __pycache__/
 mlruns/
 mlartifacts/
 
-# Pesos adicionais locais (o peso base já é versionado em /app/assets/)
+# Pesos adicionais locais (mantendo o peso padrão yolo26n.pt para build Docker)
 models/*.pt
+!models/yolo26n.pt
 models/*.onnx
 models/*.tflite
